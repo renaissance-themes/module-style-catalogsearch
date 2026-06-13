@@ -1,0 +1,490 @@
+/* ===== search component (tier: @layer lib) =====================================
+   Re-homed from web/css/lib/ (architecture review 2026-06-10): a feature-specific
+   component is OWNED by the module that emits its markup, so its CSS ships only
+   when the module is enabled and a developer edits ONE place. It KEEPS @layer lib
+   (the component tier): identical cascade to the pre-move lib. The variable component tokens
+   are wrapped in @layer lib too, so an unlayered theme :root override still wins
+   exactly as it did when they loaded unlayered-but-first. */
+@layer lib {
+/* Vanilla UI Library: search variables
+   ============================================================================
+   The quick-search block's variable API (the :root component tokens). The @layer lib rules
+   that consume them live in components/search.css. Magento analog: blank's
+   Magento_Theme header .block-search rules (the magnifier toggle that reveals an
+   off-screen input on mobile, the inline field with a submit magnifier on
+   desktop).
+
+   Unlayered (like every other lib variables file) so a consuming theme's later
+   :root override wins. Where a component token points at a THEME token (the search glyph,
+   the small radius, the reveal-bar shadow / border), it carries a concrete
+   fallback so the component is self-contained in the standalone styleguide
+   (which links only the lib): the theme's tokens.css / generated icons.css supply
+   the real value at runtime, the fallback keeps the form rendering on its own. */
+
+:where(:root) {
+  /* -- the magnifier glyph (toggle on mobile, submit on desktop). The theme
+     generates --icon-search from web/icons/search.svg; the fallback is a simple
+     inline magnifier so the styleguide renders it (the build glyph wins on the
+     storefront, mirroring navigation's hamburger fallback). -- */
+  --search-icon: var(--icon-search, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0-2a8 8 0 0 1 6.32 12.9l4.39 4.39-1.42 1.42-4.39-4.39A8 8 0 1 1 10 2z'/%3E%3C/svg%3E"));
+
+  /* icon colour: kept lib-local (the value the theme's @header-icons-color
+     resolved to), not the theme token, so the component is self-contained. */
+  --search-icon-color: var(--color-gray56); /* #8f8f8f */
+  --search-icon-hover-color: var(--color-primary); /* #333 */
+
+  /* -- mobile magnifier toggle (the .label tap target). Blank's box is the bare
+     icon-font line: a 35px em advance on a 33px line (fs35 / lh33). -- */
+  --search-toggle-size: 3.5rem; /* box width = the 35px em advance */
+  --search-toggle-height: 3.3rem; /* box height = blank's 33px line */
+  --search-toggle-icon-size: 3.5rem; /* mask = the full 35px em (full-1024 viewBox icon):
+     centring the em in the 33px box reproduces the font's half-leading placement,
+     and the ink self-sizes to blank's 22.5px rendered glyph */
+
+  /* -- the input box (intrinsic field geometry: height, border, radius, the right
+     gutter that clears the desktop submit magnifier, the placeholder colour) -- */
+  --search-input-height: 3.2rem; /* 32px */
+  --search-input-font-size: 1.6rem; /* blank's literal 16px (both viewports; also guards against iOS focus-zoom) */
+  --search-input-border-color: var(--color-gray76); /* #c2c2c2 (blank), not @border-color__base #ccc */
+  --search-input-radius: var(--radius-input, 1px);
+  --search-input-background: var(--page-background-color); /* #fff */
+  --search-input-color: var(--color-primary); /* #333 */
+  --search-input-padding-inline: 0.9rem; /* 9px text gutter (blank's input padding) */
+  --search-input-padding-inline-end: 3.5rem; /* 35px desktop-only: clears the submit magnifier */
+  --search-input-placeholder-color: var(--color-gray46); /* #757575, 4.6:1 AA; blank's #c2c2c2 was 1.9:1 (placeholder-contrast floor, 2026-06-12) */
+  --search-input-focus-border-color: var(--theme-color-primary); /* blue focus ring */
+
+  /* -- mobile self-reveal bar (the full-width strip the .control drops into below
+     the header when the toggle is activated). Blank metrics: the control keeps a
+     0 15px padding and the input carries 15px block margins; no shadow. -- */
+  --search-reveal-padding: 0 var(--layout-width-xs-indent, 1.5rem); /* 0 15px */
+  --search-reveal-background: var(--page-background-color); /* #fff (overlay needs a fill; blank's in-flow bar sits on the page white) */
+  --search-reveal-border-top: var(--border-width-base) solid var(--color-gray82); /* 1px #d1d1d1 */
+  --search-reveal-z-index: 10;
+
+  /* -- desktop submit magnifier (the .action.search button pinned to the input's
+     right; 22px glyph 10px from the edge, anchored to the input top) -- */
+  --search-submit-icon-size: 2.2rem; /* 22px */
+  --search-submit-inset-inline-end: var(--indent-s); /* 10px */
+  --search-submit-padding-block: var(--indent-xs); /* 5px 0 (blank: not stretched to the bottom) */
+}
+}
+/* Vanilla UI Library: search
+   ============================================================================
+   Modern-CSS port of blank's Magento_Theme header quick-search (.block-search):
+   on mobile a magnifier toggle (.label) reveals an off-screen input by dropping
+   the .control into a full-width bar beneath the header; on desktop the field is
+   inline with a submit magnifier (.action.search) pinned to its right and the
+   Advanced Search link (.nested) shown below. Targets the markup Magento emits:
+     .block-search .label          -> the mobile magnifier toggle (sr-only > span)
+     .block-search .control        -> wraps the input (becomes the reveal bar)
+     .block-search input           -> the search field
+     .block-search .action.search  -> the desktop submit magnifier (sr-only > span)
+     .block-search .nested         -> the Advanced Search link (desktop)
+
+   This component owns the FIELD's intrinsic appearance + behaviour: the toggle
+   button, the sr-only label text, the input box (height / border / radius /
+   placeholder / focus), the mobile self-reveal mechanics, the desktop inline
+   submit magnifier, and the Advanced Search link styling. The header PLACEMENT
+   of the block (its header slot / order, the desktop field WIDTH of 250px and its
+   position in the header row) stays in the theme frame (Magento_Theme module.css
+   / module.desktop.css), not here. The input is width:100%; the theme sets the
+   container width.
+
+   ICONS: the magnifier is the build-generated --icon-search on the storefront; in
+   the styleguide it falls back to a simple inline magnifier (see variables/
+   search.css), masked so --search-icon-color tints it. No icon font.
+
+   Override any variable (variables/search.css) to re-skin. */
+
+@layer lib {
+  /* ---- mobile / base: magnifier toggle reveals an off-screen input ---- */
+
+  /* the block-title is decorative chrome blank hides */
+  .block-search .block-title { display: none; }
+  .block-search .block-content { margin: 0; }
+
+  /* Label = the magnifier toggle button on mobile: a masked glyph in a fixed tap
+     target (the theme positions the .label in the header row). */
+  .block-search .label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--search-toggle-size);
+    height: var(--search-toggle-height, var(--search-toggle-size));
+    cursor: pointer;
+    color: var(--search-icon-color);
+    position: relative;
+
+    /* invisible tap-target extension: the rendered 35x33 box stays blank's, but
+       the hit area grows to at least 44px per axis (negative-inset pseudo) */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc((100% - 44px) / 2));
+    }
+
+    /* visually-hidden label text */
+    & > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    /* the magnifier glyph: the mask paints the full icon em centred in the box
+       (explicit em-sized mask, NOT contain: contain would shrink the em to the
+       33px box height and undersize the ink) */
+    &::before {
+      content: '';
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-color: var(--search-icon-color);
+      -webkit-mask: var(--search-icon) center / var(--search-toggle-icon-size) no-repeat;
+              mask: var(--search-icon) center / var(--search-toggle-icon-size) no-repeat;
+    }
+
+    &:hover,
+    &.active {
+      color: var(--search-icon-hover-color);
+
+      &::before {
+        background-color: var(--search-icon-hover-color);
+      }
+    }
+  }
+
+  /* the submit button is the toggle on mobile, so hide the real submit */
+  .block-search .action.search { display: none; }
+
+  /* the input lives off-screen until the label is activated (blank mechanism) */
+  .block-search input {
+    width: 100%;
+    height: var(--search-input-height);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 var(--search-input-padding-inline); /* 0 9px (the magnifier gutter is desktop-only, below) */
+    border: var(--border-width-base) solid var(--search-input-border-color);
+    border-radius: var(--search-input-radius);
+    background: var(--search-input-background);
+    color: var(--search-input-color);
+    font-size: var(--search-input-font-size); /* blank's 16px */
+    position: absolute;
+    inset-inline-start: -300%;
+
+    &::placeholder { color: var(--search-input-placeholder-color); }
+    &:focus { outline: none; border-color: var(--search-input-focus-border-color); }
+  }
+
+  /* At REST the control is blank's full-bleed hairline pinned under the header
+     row: blank keeps the (empty) control in flow with clear:both, so its 1px
+     border-top paints along the header's bottom edge and the header content box
+     grows one row taller. The flex header has no float flow to clear, so the
+     strip is pinned to the row's bottom edge instead; same painted pixels. */
+  .block-search .control {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+    border-block-start: var(--search-reveal-border-top);
+  }
+
+  /* When active, the same strip becomes the full-width search bar */
+  .block-search .label.active + .control,
+  .block-search._active .control {
+    padding: var(--search-reveal-padding);
+    background: var(--search-reveal-background);
+    z-index: var(--search-reveal-z-index);
+  }
+
+  /* inside the revealed bar the input returns to flow (blank: static with 15px
+     block margins driving the bar's 63px height) */
+  .block-search .label.active + .control input,
+  .block-search._active .control input {
+    position: static;
+    inset-inline-start: auto;
+    margin: var(--layout-width-xs-indent, 1.5rem) 0;
+  }
+
+  /* Advanced Search hidden on mobile */
+  .block-search .nested { display: none; }
+
+  /* ---- desktop (>= 48em / @screen__m): inline field + submit magnifier ---- */
+  @media (min-width: 48em) {
+    /* hide the mobile magnifier toggle label */
+    .block-search .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    /* the input is shown inline (the theme caps the container width) */
+    .block-search .control {
+      position: static;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .block-search input {
+      position: static;
+      inset-inline-start: auto;
+      padding-inline-end: var(--search-input-padding-inline-end); /* clear the inline submit magnifier */
+    }
+
+    /* Real submit magnifier inside the box: a 22px glyph pinned to the input's
+       right edge, anchored to the input top with 5px block padding (blank:
+       padding 5px 0; top 0; not stretched to the bottom). */
+    .block-search .action.search {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: absolute;
+      inset-inline-end: var(--search-submit-inset-inline-end);
+      inset-block-start: 0;
+      padding: var(--search-submit-padding-block) 0;
+      margin: 0;
+      background: none;
+      border: 0;
+      cursor: pointer;
+      color: var(--search-icon-color);
+
+      /* visually-hidden submit label text */
+      & > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+
+      &::before {
+        content: '';
+        display: block;
+        width: var(--search-submit-icon-size);
+        height: var(--search-submit-icon-size);
+        background-color: var(--search-icon-color);
+        -webkit-mask: var(--search-icon) center / contain no-repeat;
+                mask: var(--search-icon) center / contain no-repeat;
+      }
+
+      &:hover {
+        color: var(--search-icon-hover-color);
+
+        &::before {
+          background-color: var(--search-icon-hover-color);
+        }
+      }
+    }
+
+    /* Advanced Search link in flow below the input */
+    .block-search .nested {
+      display: block;
+      margin: 0;
+      padding-block-start: var(--indent-xs); /* 5px */
+      font-size: var(--font-size-base);
+
+      & a {
+        color: var(--link-color);
+        text-decoration: none;
+        &:hover { color: var(--link-hover-color); text-decoration: underline; }
+      }
+    }
+  }
+}
+
+/* ===== Magento_CatalogSearch module styling (tier: @layer modules) ==============
+   Port of blank's Magento_CatalogSearch _module.less, minus the header
+   .block-search component (re-homed above as the @layer lib search component).
+   What ships here: the search AUTOCOMPLETE dropdown, the ADVANCED SEARCH form
+   (/catalogsearch/advanced/: price/numeric/date range rows, the currency addon)
+   and the results-page .search.summary spacing.
+
+   Verified against compiled blank (styles-m.css / styles-l.css): blank ships NO
+   rules for .search.results, .search-terms (the popular-terms page), .search.found
+   or a results-specific .message.notice. Those pages render entirely from the lib
+   (messages, typography, lists) plus Magento_Catalog's toolbar / product list, so
+   nothing is emitted for them here.
+
+   Two .form.search.advanced rules that blank homes in Magento_Customer's
+   _module.less (the shared "narrow form" width group and the price-addon input
+   stretch) are included here because they are advanced-search selectors and our
+   specs hit /catalogsearch/advanced/; values match blank byte-for-byte, so a
+   later Customer port duplicating them is harmless. */
+
+@layer modules {
+  /* ---- search autocomplete (the suggestion dropdown under the quick-search
+     input). JS (quickSearch widget) toggles display and sets the inline width;
+     CSS owns the look. blank: bordered white rows, full-row pointer, the result
+     count (.amount) pinned to the row's right, gray hover/keyboard-selected
+     state. ---- */
+  .search-autocomplete {
+    display: none; /* JS reveals it */
+    box-sizing: border-box; /* blank: abs-add-box-sizing */
+    margin-block-start: 0; /* blank: -15px, compensating its input's "margin: 15px 0" which the lib search component above removed; 0 is the same visual (dropdown flush under the input). blank desktop resets it to 0 anyway */
+    overflow: hidden;
+    position: absolute;
+    z-index: 3;
+
+    & ul {
+      /* abs-reset-list */
+      margin: 0;
+      padding: 0;
+      list-style: none;
+
+      & li {
+        border-block-start: 1px solid #e5e5e5; /* @autocomplete-item__border, @color-gray90 */
+        cursor: pointer;
+        margin: 0;
+        padding-block: var(--indent-xs); /* 5px */
+        padding-inline: var(--indent-s) var(--indent-xl); /* 10px 40px */
+        position: relative;
+        text-align: start;
+        white-space: normal;
+
+        &:not(:empty) {
+          border: 1px solid var(--form-element-input-border-color); /* @autocomplete__border, #c2c2c2 */
+          background: var(--color-white); /* @autocomplete__background-color */
+        }
+
+        &:first-child {
+          border-block-start: none;
+        }
+
+        &:hover,
+        &.selected {
+          background: var(--color-gray91); /* @autocomplete-item__hover__color, #e8e8e8 */
+        }
+
+        & .amount {
+          color: var(--color-gray60); /* @autocomplete-item-amount__color, #999 */
+          position: absolute;
+          inset-inline-end: 0.7rem; /* 7px */
+          inset-block-start: var(--indent-xs); /* 5px */
+        }
+      }
+    }
+  }
+
+  /* ---- advanced search form (/catalogsearch/advanced/) ---- */
+
+  /* Range rows (.range.fields.group.group-2 inside a field's control): two
+     half-width "from / to" fields on one row. blank floats them at
+     "width: 50% !important" via the lib's .fields.group machinery (not yet in
+     our lib forms); reproduced with flex, scoped to this form. */
+  .form.search.advanced .fields.group {
+    display: flex; /* blank: clearfixed floats */
+
+    & .field {
+      box-sizing: border-box;
+      width: 50%; /* blank: .fields.group.group-2 .field width 50% !important */
+    }
+  }
+
+  .form.search.advanced .fields.range {
+    /* the "from" field carries the en-dash separator in its control's right gutter */
+    & .field:first-child {
+      position: relative;
+
+      & .control {
+        padding-inline-end: 2.5rem; /* 25px */
+
+        &::after {
+          content: ' \2013 '; /* the en dash between from / to */
+          display: inline-block;
+          position: absolute;
+          inset-inline-end: 0;
+          text-align: center;
+          inset-block-start: 0.6rem; /* 6px */
+          width: 2.5rem; /* 25px */
+        }
+      }
+    }
+
+    /* the "to" field anchors its validation message below the input */
+    & .field:last-child {
+      position: relative;
+
+      & div.mage-error {
+        inset-inline-start: 0;
+        position: absolute;
+        inset-block-start: 3.2rem; /* 32px, the input height */
+      }
+    }
+
+    /* the price "to" field reserves extra room for the currency addon */
+    & .field.with-addon .control {
+      padding-inline-end: 4.5rem; /* 45px */
+    }
+  }
+
+  /* The price addon row (.addon wraps the input + the .addafter currency label).
+     blank's lib renders .addon as an inline-flex group with the input stretched
+     (order 2, flex-basis 100%); that machinery is not in our lib forms yet, so
+     the needed slice is scoped here. */
+  .form.search.advanced .field .addon {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    padding: 0;
+    width: 100%;
+
+    & input {
+      order: 2;
+      flex-basis: 100%;
+      margin: 0;
+      width: auto;
+    }
+  }
+
+  /* blank then strips the price addafter's input-skin: a plain currency label
+     pinned to the field's top-right (inside the 45px control gutter; the
+     positioning context is the relative .field:last-child above). */
+  .form.search.advanced .group.price .addon .addafter {
+    background: none;
+    border: 0;
+    padding-block-start: 0.6rem; /* 6px */
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: 0;
+  }
+
+  /* ---- results page: the "Search results for: ..." summary block ---- */
+  .search.summary {
+    margin-block-end: var(--indent-s); /* 10px */
+  }
+
+  /* ---- mobile ---- */
+  @media (--screen-m-max) {
+    /* the price "to" input fills its addon row (blank homes this rule in
+       Magento_Customer's _module.less; it is advanced-search-only markup) */
+    .form.search.advanced .field.price .with-addon .input-text {
+      flex-basis: auto;
+      width: 100%;
+    }
+  }
+
+  /* ---- desktop (>= 768px) ---- */
+  @media (--screen-m) {
+    /* blank's shared narrow-form width (homed in Magento_Customer's _module.less
+       alongside .form.password.reset etc.); only the advanced-search member of
+       that group belongs to this module */
+    .form.search.advanced {
+      min-width: 60rem; /* 600px */
+      width: 50%;
+    }
+  }
+}
+

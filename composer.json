@@ -1,0 +1,15 @@
+{
+    "name": "renaissance/module-style-catalogsearch",
+    "description": "Renaissance Themes: Magento_CatalogSearch module styling",
+    "type": "magento2-component",
+    "license": "OSL-3.0",
+    "require": {
+        "renaissance/theme-frontend-open-source": "^1.0",
+        "magento/module-catalog-search": "*"
+    },
+    "extra": {
+        "map": [
+            ["module.css", "app/design/frontend/Renaissance/open-source/Magento_CatalogSearch/web/css/source/module.css"]
+        ]
+    }
+}
